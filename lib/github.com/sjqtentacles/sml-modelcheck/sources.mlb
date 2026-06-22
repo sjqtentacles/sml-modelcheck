@@ -1,0 +1,12 @@
+(* Source files for the sml-modelcheck library, in dependency order.
+
+   The vendored sml-bdd sources are loaded FIRST so that `structure Bdd` is in
+   scope for modelcheck.sml (sets of states and the transition relation are
+   ROBDDs). *)
+
+$(SML_LIB)/basis/basis.mlb
+
+../sml-bdd/sources.mlb
+
+modelcheck.sig
+modelcheck.sml
