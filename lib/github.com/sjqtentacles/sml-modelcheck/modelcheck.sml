@@ -50,16 +50,53 @@ struct
     in if n <= 1 then 1 else Int.max (1, go 0) end
 
   fun statesOf (kr : kripke) = List.tabulate (#numStates kr, fn i => i)
+  (* a state may have several entries; all of them count *)
   fun labelOf (kr : kripke) s =
-    case List.find (fn (t, _) => t = s) (#labels kr) of SOME (_, ls) => ls | NONE => []
+    List.concat (List.mapPartial (fn (t, ls) => if t = s then SOME ls else NONE) (#labels kr))
+
+  (* the states below `size` (>= 0) that have no successor, in order *)
+  fun deadlocksBelow size (kr : kripke) =
+    let
+      val hasSucc = Array.array (size, false)
+      val () = List.app (fn (s, _) => if s >= 0 andalso s < size
+                                      then Array.update (hasSucc, s, true) else ())
+                        (#trans kr)
+    in
+      Array.foldri (fn (s, b, acc) => if b then acc else s :: acc) [] hasSucc
+    end
+
+  (* Every state id must name a state and every state must have a successor:
+     otherwise the two engines disagree, or give answers that are wrong for
+     CTL, whose semantics needs infinite paths. *)
+  fun validate (kr : kripke) =
+    let
+      val n = #numStates kr
+      val () = if n <= 0 then raise Model "numStates must be positive" else ()
+      fun state what s =
+        if s >= 0 andalso s < n then ()
+        else raise Model (what ^ ": no such state: " ^ Int.toString s)
+      val () = List.app (state "init") (#init kr)
+      val () = List.app (fn (s, t) => (state "trans" s; state "trans" t)) (#trans kr)
+      val () = List.app (fn (s, _) => state "labels" s) (#labels kr)
+    in
+      (* m transitions have at most m sources, so if any state is a dead end,
+         one of states 0..m is: a huge numStates needs no huge array *)
+      case deadlocksBelow (Int.min (n, List.length (#trans kr) + 1)) kr of
+          [] => ()
+        | s :: _ => raise Model ("state has no successor: " ^ Int.toString s)
+    end
+
+  fun totalize (kr as { numStates, init, trans, labels } : kripke) : kripke =
+    if numStates <= 0 then kr
+    else { numStates = numStates, init = init, labels = labels
+         , trans = trans @ List.map (fn s => (s, s)) (deadlocksBelow numStates kr) }
 
   (* ---------------- symbolic (BDD) checker ---------------- *)
 
   fun satStates (kr : kripke) phi =
     let
-      val n = #numStates kr
-      val () = if n <= 0 then raise Model "numStates must be positive" else ()
-      val k = bitsFor n
+      val () = validate kr
+      val k = bitsFor (#numStates kr)
       val mgr = B.manager (2 * k)
       (* present var for bit j (0-based) is j+1; next var is k+j+1 *)
       fun bit s j = Int.mod (Int.div (s, pow2 j), 2) = 1
@@ -144,6 +181,7 @@ struct
 
   fun satStatesExplicit (kr : kripke) phi =
     let
+      val () = validate kr
       val all = statesOf kr
       fun apSet p = List.filter (fn s => memI p (labelOf kr s)) all
       (* pre-image: states with a successor in T *)

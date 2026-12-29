@@ -42,14 +42,17 @@ structure ModelCheck : sig
   }
   exception Model of string
 
+  val totalize          : kripke -> kripke             (* self-loop on every dead end *)
   val satStates         : kripke -> ctl -> int list   (* symbolic, BDD *)
   val models            : kripke -> ctl -> bool        (* all initial states satisfy *)
   val satStatesExplicit : kripke -> ctl -> int list    (* explicit reference *)
 end
 ```
 
-The transition relation is assumed **total** (every state has a successor), as
-usual for CTL.
+The transition relation must be **total** (every state has a successor), as
+usual for CTL. The checkers raise `Model` if it is not, or if a state id lies
+outside `0..numStates-1`; `totalize` adds a self-loop to each state without a
+successor.
 
 ## Example
 
@@ -116,14 +119,14 @@ lib/github.com/sjqtentacles/
 examples/
   demo.sml      symbolic CTL of a traffic light
 test/
-  harness.sml / test.sml                      35 reference checks
+  harness.sml / test.sml                      73 reference checks
   entry.sml / main.sml
 tools/polybuild                               Poly/ML build wrapper
 ```
 
 ## Tests
 
-35 deterministic checks: hand-computed CTL extensions over a 3-state structure
+73 deterministic checks: hand-computed CTL extensions over a 3-state structure
 (`AP`, `EX`, `EF`, `EG`, `AG`, `AF`, constants, `models`), a 4-state cycle
 exercising multi-bit state encoding (including `AG AF` for "infinitely often"),
 and an **agreement battery** asserting that the symbolic BDD checker and the

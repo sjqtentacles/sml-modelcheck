@@ -77,6 +77,55 @@ struct
       val () = agree kr2 "AU(True,c)" (M.AU (M.TrueC, p "c"))
       val () = agree kr2 "AX(EX a)" (M.AX (M.EX (p "a")))
       val () = agree kr2 "AG(b -> AX a)" (M.AG (M.ImpC (p "b", M.AX (p "a"))))
+
+      (* `bad` holds when all three entry points raise `Model` itself *)
+      fun raisesModel f = (ignore (f ()); false) handle M.Model _ => true | _ => false
+      fun bad name kr phi =
+        ( check (name ^ ": satStates") (raisesModel (fn () => M.satStates kr phi))
+        ; check (name ^ ": satStatesExplicit") (raisesModel (fn () => M.satStatesExplicit kr phi))
+        ; check (name ^ ": models") (raisesModel (fn () => M.models kr phi)) )
+      fun kr (n, init, trans, labels) : M.kripke =
+        { numStates = n, init = init, trans = trans, labels = labels }
+      val loops = [(0, 0), (1, 1)]
+      val () = section "invalid structures raise Model"
+      val () = bad "target id = 3" (kr (2, [0], (0, 3) :: loops, [(1, ["p"])])) (M.EX (p "p"))
+      val () = bad "source id = numStates" (kr (2, [0], (2, 1) :: loops, [])) (M.EX (p "p"))
+      val () = bad "negative id" (kr (2, [0], (0, ~1) :: loops, [])) (M.EX (p "p"))
+      val () = bad "initial state 7" (kr (1, [7], [(0, 0)], [])) M.TrueC
+      val () = bad "label on state 2" (kr (2, [0], loops, [(2, ["p"])])) (p "p")
+      val () = bad "numStates = 0" (kr (0, [], [], [])) M.TrueC
+      val () = bad "numStates = -1" (kr (~1, [], [], [])) M.TrueC
+      (* the explicit EG loop used to alternate between [5] and [6] for ever *)
+      val () = check "EG over out-of-range sources terminates"
+                 (raisesModel (fn () =>
+                    M.satStatesExplicit (kr (1, [0], [(5, 0), (6, 5), (5, 6)], []))
+                      (M.EG (M.OrC (M.EX M.TrueC, M.EX (M.EX M.TrueC))))))
+
+      val () = section "states without a successor"
+      val dead = kr (2, [0], [(0, 1)], [])
+      val () = bad "deadlock in state 1" dead (M.AF (p "p"))
+      val () = checkIntList "totalize: AF p with no p anywhere"
+                 ([], M.satStates (M.totalize dead) (M.AF (p "p")))
+      val () = agree (M.totalize dead) "totalize: EG True" (M.EG M.TrueC)
+      val () = check "first of several dead ends is named"
+                 ((ignore (M.satStates (kr (5, [0], [(0, 1), (1, 0), (3, 3), (3, 0)], [])) M.TrueC); false)
+                  handle M.Model m => m = "state has no successor: 2" | _ => false)
+      val () = check "last state is the only dead end"
+                 (raisesModel (fn () => M.satStates (kr (3, [0], [(0, 1), (1, 2)], [])) M.TrueC))
+      val () = check "totalize adds loops to exactly the dead ends"
+                 (#trans (M.totalize (kr (4, [0], [(2, 0), (0, 2)], []))) = [(2, 0), (0, 2), (1, 1), (3, 3)])
+      val () = bad "numStates = 2^30 with one transition" (kr (1073741824, [0], [(0, 0)], [])) M.TrueC
+      (* validation used to cost transitions times states *)
+      val complete = kr (600, [0], List.concat (List.tabulate (600, fn i =>
+                       List.tabulate (600, fn j => (i, j)))), [(7, ["p"])])
+      val () = checkIntList "complete graph on 600 states" ([7], M.satStatesExplicit complete (p "p"))
+      val () = check "totalize leaves a total structure alone" (M.totalize kr1 = kr1)
+
+      val () = section "several label entries for one state"
+      val two = kr (1, [0], [(0, 0)], [(0, ["p"]), (0, ["q"])])
+      val () = checkIntList "second entry counts" ([0], M.satStates two (p "q"))
+      val () = checkIntList "first entry still counts" ([0], M.satStates two (p "p"))
+      val () = agree two "p & q" (M.AndC (p "p", p "q"))
     in
       Harness.run ()
     end

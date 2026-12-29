@@ -9,8 +9,9 @@
 
    A Kripke structure is given explicitly: a state count, the initial states,
    the transition relation as (from, to) pairs, and an atomic-proposition
-   labelling.  The transition relation is assumed total (every state has a
-   successor), as usual for CTL.
+   labelling (a state may have several label entries).  The transition relation
+   must be total (every state has a successor), as usual for CTL; `totalize`
+   makes it so.
 
    `satStates` returns the (sorted) states satisfying a formula via the BDD
    engine; `satStatesExplicit` is an independent explicit-state reference
@@ -47,7 +48,13 @@ sig
     labels    : (int * string list) list
   }
 
+  (* Raised by all three checkers when `numStates` is not positive, when
+     `init`, `trans` or `labels` names a state outside 0..numStates-1, or when
+     some state has no successor. *)
   exception Model of string
+
+  (* add a self-loop to every state that has no successor *)
+  val totalize : kripke -> kripke
 
   (* states (sorted, 0-based) satisfying the formula, computed symbolically *)
   val satStates : kripke -> ctl -> int list
