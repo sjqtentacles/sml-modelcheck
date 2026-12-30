@@ -49,6 +49,7 @@ sig
   (* if-then-else: ite f g h = (f AND g) OR (NOT f AND h) *)
   val ite       : manager -> bdd -> bdd -> bdd -> bdd
 
+  (* restrict, exists and forall raise Var v if v is out of 1..numVars. *)
   (* cofactor: fix variable v to b *)
   val restrict  : manager -> bdd -> int -> bool -> bdd
   (* existential quantification over variable v *)
@@ -56,8 +57,11 @@ sig
   (* universal quantification over variable v *)
   val forall    : manager -> bdd -> int -> bdd
 
-  (* number of satisfying assignments over all numVars variables *)
-  val satCount  : manager -> bdd -> int
+  (* number of satisfying assignments over all numVars variables; satCount
+     raises Overflow if that number does not fit in an int (possible from 31
+     variables on with MLton's 32-bit int), satCountInf never does *)
+  val satCount    : manager -> bdd -> int
+  val satCountInf : manager -> bdd -> IntInf.int
   (* some satisfying assignment (complete over 1..numVars), or NONE *)
   val anySat    : manager -> bdd -> assignment option
 

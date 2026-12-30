@@ -111,6 +111,8 @@ struct
   fun bddIff m f g     = ite m f g (bddNot m g)
 
   fun restrict (m : manager) f v b =
+    if v < 1 orelse v > #nvars m then raise Var v
+    else
     let
       fun go id =
         let val nv = varOf m id
@@ -123,10 +125,11 @@ struct
   fun exists m f v = bddOr m (restrict m f v true) (restrict m f v false)
   fun forall m f v = bddAnd m (restrict m f v true) (restrict m f v false)
 
-  fun satCount (m : manager) f =
+  (* counted in IntInf: 2^n overflows a 32-bit int from n = 31 on *)
+  fun satCountInf (m : manager) f =
     let
       val n = #nvars m
-      fun count (id, fromVar) =
+      fun count (id, fromVar) : IntInf.int =
         if fromVar > n then (if id = bddTrue then 1 else 0)
         else
           let val v = varOf m id
@@ -134,6 +137,8 @@ struct
              else count (loOf m id, fromVar + 1) + count (hiOf m id, fromVar + 1)
           end
     in count (f, 1) end
+
+  fun satCount m f = IntInf.toInt (satCountInf m f)
 
   (* in a reduced BDD a node denotes the constant-false function iff it IS the
      false terminal, so satisfiability of a sub-bdd is just (id <> 0). *)
